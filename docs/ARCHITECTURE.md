@@ -54,11 +54,11 @@ Source artifact   — a CSV, an XLSX, a DB-like read: what the retailer's system
         ↓ via a delivery mechanism (file drop, API-like, DB-like — retailer-profile-specific)
 Landing / exchange — e.g. a file-exchange endpoint for file-based feeds; other endpoints for other mechanisms
         ↓ orchestrated ingestion
-RAW (BigQuery)                                              ← Decision Platform starts here
+RAW (MotherDuck)                                            ← Decision Platform starts here
         ↓ data quality checks + identifier resolution + normalization
-Silver (BigQuery)  — canonical entities, one schema, retailer origin preserved as lineage
+Silver (MotherDuck) — canonical entities, one schema, retailer origin preserved as lineage
         ↓ feature engineering
-Gold (BigQuery)    — analysis-ready marts (store-product-day, inventory position, etc.)
+Gold (MotherDuck)  — analysis-ready marts (store-product-day, inventory position, etc.)
         ↓ inference
 Detection / prediction models — availability, underperformance, inventory anomaly, assortment
         ↓ generation + scoring
@@ -81,7 +81,7 @@ What ingestion produces after reading a retailer's source artifact from its land
 
 ### Bronze
 
-RAW feeds landed in BigQuery in a consistent *storage* structure, partitioned by retailer/feed/date, without altering their *logical* structure. Bronze is the immutable, replayable record of "what we received and when." Where a retailer profile's aggregation level is ticket-level rather than daily store × SKU, Bronze preserves that ticket-level structure as received — re-aggregation to the canonical daily grain happens in Silver, not here.
+RAW feeds landed in MotherDuck in a consistent *storage* structure, partitioned by retailer/feed/date, without altering their *logical* structure. Bronze is the immutable, replayable record of "what we received and when." Where a retailer profile's aggregation level is ticket-level rather than daily store × SKU, Bronze preserves that ticket-level structure as received — re-aggregation to the canonical daily grain happens in Silver, not here.
 
 ### Silver
 
@@ -105,17 +105,19 @@ Commercial agent responses to recommendations (confirmed, rejected, already reso
 
 ## Warehouse technology and local tooling
 
-**BigQuery is the warehouse** — RAW, Silver, and Gold are BigQuery datasets. It sits after ingestion only; neither Phase 1 nor Phase 2 code ever connects to it directly, and it plays no role in Simulation. The simulator produces source artifacts (see above); the ingestion platform is what loads them into BigQuery.
+**MotherDuck is the warehouse** — RAW, Silver, and Gold are MotherDuck-hosted DuckDB databases. It sits after ingestion only; neither Phase 1 nor Phase 2 code ever connects to it directly, and it plays no role in Simulation. The simulator produces source artifacts (see above); the ingestion platform is what loads them into MotherDuck. (Earlier drafts of this document named BigQuery as the warehouse; switched to MotherDuck to avoid a Google Cloud billing-account activation issue unrelated to either engine's technical fit — see git history for when this changed.)
 
-**DuckDB is local development tooling, not a required hop.** It's useful for local iteration, inspecting generated Parquet output, prototyping transformations, and running tests without cloud dependencies — but `Simulator → DuckDB → BigQuery` is not the architecture. The path is `Simulator → source artifact → ingestion → BigQuery`; DuckDB sits alongside that path for local development, not on it.
+**Local development uses the same engine the warehouse runs on, not a separate hop.** MotherDuck is hosted DuckDB, so local iteration, inspecting generated Parquet output, and running tests can use a local, file-backed DuckDB database with the same SQL and the same `duckdb` Python client used against the MotherDuck-hosted one — switching between them is a connection string (a local file path vs. an `md:` URI), not a different technology. This removes the BigQuery-era distinction between "local DuckDB" and "the real warehouse": there's one engine, used in two places, never two things to keep in sync.
 
 ## Retention
 
-Configurable, not hardcoded — retention is operational control over data growth, not a claim that older business reality stops existing:
+Configurable, not hardcoded — retention is operational control over data growth, not a claim that older business reality stops existing. This mechanism changed with the MotherDuck switch: BigQuery's partition-level expiration was a declarative, engine-native feature with no DuckDB/MotherDuck equivalent, so retention here is an explicit, scheduled operation rather than a table setting.
 
-- **RAW and Silver** default to a configurable retention window (initial default: 24 months), implemented via BigQuery table partitioning on business/event date with partition-level expiration — never row-by-row `DELETE`.
+- **RAW and Silver** default to a configurable retention window (initial default: 24 months), enforced by a scheduled `DELETE ... WHERE business_date < cutoff` run as its own pipeline step (Milestone 9's orchestration) — never an ad hoc, un-scheduled `DELETE`.
 - **Gold** has its own, separately configurable retention, typically longer, since Gold marts are small and aggregated and valuable for longitudinal comparison.
-- **Source artifacts** (at their landing/exchange endpoint) have an independent retention policy, not tied to warehouse expiration. A source file is never deleted merely because its BigQuery copy aged out.
+- **Source artifacts** (at their landing/exchange endpoint) have an independent retention policy, not tied to warehouse expiration. A source file is never deleted merely because its MotherDuck copy aged out.
+
+**Open question, not resolved here:** what retention window actually fits inside MotherDuck's free-tier storage ceiling (10 GB as of this writing) for this project's real row volumes. The 24-month default above predates that ceiling and hasn't been checked against it. Revisit once ingestion produces real RAW/Silver row counts to size against, rather than guessing now.
 
 ## Orchestration
 
