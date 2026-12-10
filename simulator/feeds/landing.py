@@ -10,7 +10,7 @@ profile's retailer-local mapping. The delivery mechanism (see
 profiles.py's `FEED_DELIVERY_MECHANISM` -- "cloud_object_landing" for
 POS, "document_repository" for Assortment) is simulated conceptually
 only: this directory tree stands in for what the eventual GCS bucket
-or Nextcloud folder would hold, never an operated service. A missing
+or Google Drive folder would hold, never an operated service. A missing
 delivery is represented by the complete absence of a delivery-period
 directory -- nothing is created for it at all, so "no artifact" is
 directly observable on disk, not just a flag inside one.

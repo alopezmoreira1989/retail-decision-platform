@@ -14,7 +14,7 @@ Source & Delivery Model checkpoint additions: `source_family` and
 `delivery_mechanism` are fixed properties of the *feed type* --
 POS is always "transactional" / "cloud_object_landing" (stands in for
 GCS), Assortment is always "business_document" / "document_repository"
-(stands in for Nextcloud) -- looked up from the small dicts below, not
+(stands in for Google Drive) -- looked up from the small dicts below, not
 independently configurable per profile. A retailer's POS feed doesn't
 get to "choose" to be a business document; letting each profile set
 these independently would let Profile A and B silently disagree about
@@ -49,7 +49,7 @@ FEED_SOURCE_FAMILY: dict[FeedType, str] = {
 }
 FEED_DELIVERY_MECHANISM: dict[FeedType, str] = {
     "POS": "cloud_object_landing",  # stands in for GCS
-    "ASSORTMENT": "document_repository",  # stands in for Nextcloud
+    "ASSORTMENT": "document_repository",  # stands in for Google Drive
 }
 
 # The one approved schema-level difference between Profile A and
